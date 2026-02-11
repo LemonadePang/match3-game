@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>✨ 消消乐 ✨</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        .bg-particles { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+        .particle { position: absolute; border-radius: 50%; animation: float linear infinite; opacity: 0.3; }
+        @keyframes float {
+            0% { transform: translateY(100vh) rotate(0deg); opacity: 0; }
+            10% { opacity: 0.3; } 90% { opacity: 0.3; }
+            100% { transform: translateY(-10vh) rotate(720deg); opacity: 0; }
+        }
+
+        .game-container { position: relative; z-index: 1; text-align: center; }
+
+        h1 {
+            font-size: 2.5rem; color: #fff; margin-bottom: 10px;
+            text-shadow: 0 0 20px rgba(255, 200, 50, 0.5); letter-spacing: 8px;
+        }
+
+        .info-bar {
+            display: flex; justify-content: center; align-items: center;
+            gap: 30px; margin-bottom: 15px; flex-wrap: wrap;
+        }
+        .info-item {
+            background: rgba(255,255,255,0.1); backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.15); padding: 8px 24px;
+            border-radius: 50px; color: #fff; font-size: 1.1rem;
+            display: flex; align-items: center; gap: 8px;
+        }
+        .info-item .label { color: rgba(255,255,255,0.7); font-size: 0.85rem; }
+        .info-item .value { font-weight: bold; font-size: 1.3rem; color: #ffd700; min-width: 50px; text-align: center; }
+
+        .board-wrapper {
+            background: rgba(255,255,255,0.05); backdrop-filter: blur(20px);
+            border: 1px solid rgba(255,255,255,0.1); border-radius: 20px;
+            padding: 15px; display: inline-block;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        .board { display: grid; gap: 6px; padding: 5px; position: relative; }
+
+        /* ==================== 格子基础 ==================== */
+        .cell {
+            width: 60px; height: 60px; border-radius: 14px;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 32px; cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            user-select: none; position: relative; overflow: hidden;
+        }
+        .cell.appear { animation: cellAppear 0.3s ease backwards; }
+        @keyframes cellAppear {
+            from { transform: scale(0) rotate(180deg); opacity: 0; }
+            to { transform: scale(1) rotate(0); opacity: 1; }
+        }
+        .cell.drop-in { animation: dropIn 0.3s cubic-bezier(0.34,1.56,0.64,1) backwards; }
+        @keyframes dropIn {
+            from { transform: translateY(-60px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .cell:hover { transform: scale(1.1); box-shadow: 0 5px 20px rgba(0,0,0,0.3); z-index: 2; }
+        .cell:active { transform: scale(0.95); }
+        .cell.selected {
+            transform: scale(1.15);
+            box-shadow: 0 0 0 3px #fff, 0 0 20px rgba(255,255,255,0.5);
+            z-index: 3; animation: pulse 0.8s ease infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { box-shadow: 0 0 0 3px #fff, 0 0 20px rgba(255,255,255,0.5); }
+            50% { box-shadow: 0 0 0 5px #fff, 0 0 30px rgba(255,255,255,0.8); }
+        }
+        .cell.hint { animation: hintPulse 0.6s ease infinite; }
+        @keyframes hintPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.2); } }
+        .cell.matched { animation: matchPop 0.4s ease forwards; }
+        @keyframes matchPop {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.4); opacity: 0.5; }
+            100% { transform: scale(0); opacity: 0; }
+        }
+
+        /* ==================== 糖果颜色 ==================== */
+        .candy-0 { background: linear-gradient(135deg, #ff6b6b, #ee5a24); }
+        .candy-1 { background: linear-gradient(135deg, #48dbfb, #0abde3); }
+        .candy-2 { background: linear-gradient(135deg, #feca57, #ff9f43); }
+        .candy-3 { background: linear-gradient(135deg, #55efc4, #00b894); }
+        .candy-4 { background: linear-gradient(135deg, #a29bfe, #6c5ce7); }
+        .candy-5 { background: linear-gradient(135deg, #fd79a8, #e84393); }
+
+        /* ==================== 特殊方块样式 ==================== */
+        /* 行炸弹：横条纹 */
+        .special-row::after {
+            content: ''; position: absolute; left: 6px; right: 6px;
+            top: 50%; height: 5px; transform: translateY(-50%);
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.95), transparent);
+            border-radius: 3px;
+            box-shadow: 0 0 8px 2px rgba(255,255,255,0.6);
+        }
+        /* 列炸弹：竖条纹 */
+        .special-col::after {
+            content: ''; position: absolute; top: 6px; bottom: 6px;
+            left: 50%; width: 5px; transform: translateX(-50%);
+            background: linear-gradient(180deg, transparent, rgba(255,255,255,0.95), transparent);
+            border-radius: 3px;
+            box-shadow: 0 0 8px 2px rgba(255,255,255,0.6);
+        }
+        /* 九宫格炸弹：脉冲光环 */
+        .special-bomb {
+            box-shadow: inset 0 0 12px rgba(255,255,255,0.4), 0 0 12px rgba(255,200,50,0.5);
+        }
+        .special-bomb::after {
+            content: ''; position: absolute; inset: 3px;
+            border: 2px solid rgba(255,255,255,0.7);
+            border-radius: 10px;
+            animation: bombGlow 1.2s ease-in-out infinite;
+        }
+        @keyframes bombGlow {
+            0%, 100% { border-color: rgba(255,255,255,0.4); box-shadow: 0 0 6px rgba(255,200,50,0.3); }
+            50% { border-color: rgba(255,255,255,0.9); box-shadow: 0 0 14px rgba(255,200,50,0.7); }
+        }
+        /* 彩虹炸弹 */
+        .special-color {
+            background: linear-gradient(135deg, #ff6b6b, #feca57, #55efc4, #48dbfb, #a29bfe, #fd79a8) !important;
+            background-size: 400% 400% !important;
+            animation: rainbowShift 2s ease infinite !important;
+            box-shadow: 0 0 15px rgba(255,255,255,0.3);
+        }
+        @keyframes rainbowShift {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        /* 特殊方块生成闪光 */
+        .cell.special-born { animation: specialBorn 0.5s ease; }
+        @keyframes specialBorn {
+            0% { transform: scale(0.3); filter: brightness(3); }
+            50% { transform: scale(1.3); filter: brightness(1.5); }
+            100% { transform: scale(1); filter: brightness(1); }
+        }
+
+        /* ==================== 按钮 ==================== */
+        .btn-group { margin-top: 15px; display: flex; justify-content: center; gap: 15px; flex-wrap: wrap; }
+        .btn {
+            background: linear-gradient(135deg, #667eea, #764ba2); color: white;
+            border: none; padding: 12px 30px; border-radius: 50px;
+            font-size: 1rem; cursor: pointer; transition: all 0.3s ease;
+            letter-spacing: 2px; box-shadow: 0 5px 15px rgba(102,126,234,0.4);
+        }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(102,126,234,0.6); }
+        .btn:active { transform: translateY(0); }
+        .btn-hint { background: linear-gradient(135deg, #f093fb, #f5576c); box-shadow: 0 5px 15px rgba(245,87,108,0.4); }
+        .btn-hint:hover { box-shadow: 0 8px 25px rgba(245,87,108,0.6); }
+
+        /* ==================== 得分弹出 ==================== */
+        .score-popup {
+            position: absolute; color: #ffd700; font-size: 1.5rem; font-weight: bold;
+            pointer-events: none; z-index: 100;
+            text-shadow: 0 2px 10px rgba(0,0,0,0.5);
+            animation: scoreFloat 1s ease forwards;
+        }
+        @keyframes scoreFloat {
+            0% { transform: translateY(0) scale(0.5); opacity: 1; }
+            100% { transform: translateY(-80px) scale(1.2); opacity: 0; }
+        }
+
+        /* ==================== 连击 ==================== */
+        .combo-display {
+            position: absolute; top: -60px; left: 50%; transform: translateX(-50%);
+            color: #ff6b6b; font-size: 2rem; font-weight: bold;
+            text-shadow: 0 2px 10px rgba(255,107,107,0.5);
+            opacity: 0; transition: all 0.3s ease; white-space: nowrap;
+        }
+        .combo-display.active { opacity: 1; animation: comboShake 0.5s ease; }
+        @keyframes comboShake {
+            0%, 100% { transform: translateX(-50%) rotate(0); }
+            25% { transform: translateX(-50%) rotate(-5deg) scale(1.1); }
+            75% { transform: translateX(-50%) rotate(5deg) scale(1.1); }
+        }
+
+        /* ==================== 弹窗 ==================== */
+        .overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7); backdrop-filter: blur(10px);
+            display: none; justify-content: center; align-items: center; z-index: 1000;
+        }
+        .overlay.active { display: flex; }
+        .modal {
+            background: linear-gradient(135deg, #1a1a2e, #16213e);
+            border: 1px solid rgba(255,255,255,0.15); border-radius: 24px;
+            padding: 40px; text-align: center; color: #fff; max-width: 400px;
+            animation: modalIn 0.5s ease;
+        }
+        @keyframes modalIn {
+            from { transform: scale(0.5) translateY(50px); opacity: 0; }
+            to { transform: scale(1) translateY(0); opacity: 1; }
+        }
+        .modal h2 { font-size: 2rem; margin-bottom: 10px; color: #ffd700; }
+        .modal p { font-size: 1.2rem; margin-bottom: 10px; color: rgba(255,255,255,0.8); }
+        .modal .final-score { font-size: 3rem; font-weight: bold; color: #ffd700; margin: 10px 0; text-shadow: 0 0 20px rgba(255,215,0,0.5); }
+        .modal-btns { display: flex; gap: 12px; justify-content: center; margin-top: 20px; flex-wrap: wrap; }
+        .modal-btns .btn { margin: 0; }
+        .btn-next { background: linear-gradient(135deg, #55efc4, #00b894); box-shadow: 0 5px 15px rgba(0,184,148,0.4); }
+        .btn-next:hover { box-shadow: 0 8px 25px rgba(0,184,148,0.6); }
+
+        /* 星级评价 */
+        .stars { font-size: 2.5rem; margin: 8px 0; letter-spacing: 6px; }
+        .stars .star { display: inline-block; transition: transform 0.3s ease; }
+        .stars .star.earned { animation: starPop 0.4s ease backwards; color: #ffd700; }
+        .stars .star.empty { opacity: 0.25; filter: grayscale(1); }
+        @keyframes starPop {
+            0% { transform: scale(0) rotate(-180deg); }
+            60% { transform: scale(1.3) rotate(10deg); }
+            100% { transform: scale(1) rotate(0); }
+        }
+
+        /* 关卡过场 */
+        .level-intro { padding: 50px 60px; }
+        .level-number {
+            font-size: 2.5rem; font-weight: bold; color: #ffd700;
+            margin-bottom: 20px; letter-spacing: 4px;
+            text-shadow: 0 0 30px rgba(255,215,0,0.4);
+        }
+        .level-detail {
+            display: flex; gap: 30px; justify-content: center;
+            margin-bottom: 25px; flex-wrap: wrap;
+        }
+        .level-detail span {
+            color: rgba(255,255,255,0.8); font-size: 1.15rem;
+        }
+        .level-detail strong { color: #ffd700; }
+
+        /* 分数进度条 */
+        .progress-wrapper {
+            width: 100%; height: 8px; background: rgba(255,255,255,0.1);
+            border-radius: 4px; margin-top: 8px; overflow: hidden;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        .progress-bar {
+            height: 100%; width: 0%;
+            background: linear-gradient(90deg, #ffd700, #ff9f43);
+            border-radius: 4px;
+            transition: width 0.4s ease;
+        }
+
+        /* ==================== 图例 ==================== */
+        .legend {
+            margin-top: 12px; display: flex; justify-content: center; gap: 16px; flex-wrap: wrap;
+        }
+        .legend-item {
+            display: flex; align-items: center; gap: 4px;
+            color: rgba(255,255,255,0.6); font-size: 0.75rem;
+        }
+        .legend-icon {
+            width: 22px; height: 22px; border-radius: 5px; display: flex;
+            justify-content: center; align-items: center; font-size: 12px;
+            position: relative; overflow: hidden;
+        }
+        .legend-icon.li-row { background: linear-gradient(135deg, #ff6b6b, #ee5a24); }
+        .legend-icon.li-row::after {
+            content: ''; position: absolute; left: 2px; right: 2px;
+            top: 50%; height: 3px; transform: translateY(-50%);
+            background: rgba(255,255,255,0.9); border-radius: 2px;
+        }
+        .legend-icon.li-col { background: linear-gradient(135deg, #48dbfb, #0abde3); }
+        .legend-icon.li-col::after {
+            content: ''; position: absolute; top: 2px; bottom: 2px;
+            left: 50%; width: 3px; transform: translateX(-50%);
+            background: rgba(255,255,255,0.9); border-radius: 2px;
+        }
+        .legend-icon.li-bomb { background: linear-gradient(135deg, #feca57, #ff9f43); border: 1.5px solid rgba(255,255,255,0.7); }
+        .legend-icon.li-color {
+            background: linear-gradient(135deg, #ff6b6b, #feca57, #55efc4, #48dbfb, #a29bfe);
+            background-size: 400% 400%; animation: rainbowShift 2s ease infinite;
+        }
+
+        /* ==================== 响应式 ==================== */
+        @media (max-width: 600px) {
+            h1 { font-size: 1.8rem; }
+            .cell { width: 48px; height: 48px; font-size: 24px; border-radius: 10px; }
+            .board { gap: 4px; }
+            .board-wrapper { padding: 10px; }
+            .info-item { padding: 6px 16px; font-size: 0.9rem; }
+            .info-item .value { font-size: 1.1rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-particles" id="bgParticles"></div>
+
+    <div class="game-container">
+        <h1>✨ 消消乐 ✨</h1>
+
+        <div class="info-bar">
+            <div class="info-item">
+                <span class="label">关卡</span>
+                <span class="value" id="level">1</span>
+            </div>
+            <div class="info-item">
+                <span class="label">分数</span>
+                <span class="value" id="score">0</span>
+            </div>
+            <div class="info-item">
+                <span class="label">步数</span>
+                <span class="value" id="moves">30</span>
+            </div>
+            <div class="info-item">
+                <span class="label">目标</span>
+                <span class="value" id="target">1000</span>
+            </div>
+        </div>
+
+        <div class="progress-wrapper">
+            <div class="progress-bar" id="progressBar"></div>
+        </div>
+
+        <div class="board-wrapper" style="position: relative; margin-top: 10px;">
+            <div class="combo-display" id="comboDisplay"></div>
+            <div class="board" id="board"></div>
+        </div>
+
+        <div class="btn-group">
+            <button class="btn" onclick="restartLevel()">重玩本关</button>
+            <button class="btn btn-hint" onclick="showHint()">💡 提示</button>
+        </div>
+
+        <div class="legend">
+            <div class="legend-item"><div class="legend-icon li-row"></div>4横→清一行</div>
+            <div class="legend-item"><div class="legend-icon li-col"></div>4竖→清一列</div>
+            <div class="legend-item"><div class="legend-icon li-bomb"></div>L/T型→炸九宫</div>
+            <div class="legend-item"><div class="legend-icon li-color"></div>5连→清同色</div>
+        </div>
+    </div>
+
+    <!-- 过关/失败弹窗 -->
+    <div class="overlay" id="overlay">
+        <div class="modal">
+            <h2 id="resultTitle">🎉 恭喜过关!</h2>
+            <div class="stars" id="stars"></div>
+            <p>最终得分</p>
+            <div class="final-score" id="finalScore">0</div>
+            <p id="resultMsg"></p>
+            <div class="modal-btns">
+                <button class="btn" onclick="restartLevel()">重玩本关</button>
+                <button class="btn btn-next" id="btnNext" onclick="nextLevel()">下一关 →</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 关卡开始过场 -->
+    <div class="overlay" id="levelOverlay">
+        <div class="modal level-intro">
+            <div class="level-number" id="levelIntroNum">第 1 关</div>
+            <div class="level-detail">
+                <span>🎯 目标：<strong id="levelIntroTarget">1000</strong> 分</span>
+                <span>👣 步数：<strong id="levelIntroMoves">30</strong> 步</span>
+            </div>
+            <button class="btn" onclick="startLevel()">开始!</button>
+        </div>
+    </div>
+
+    <script>
+    // ==================== 配置 ====================
+    const ROWS = 8;
+    const COLS = 8;
+    const CANDY_TYPES = 6;
+    const EMOJIS = ['🍎', '🫐', '🍋', '🍀', '🍇', '🌸'];
+
+    // 特殊类型常量
+    const NONE  = 'none';
+    const S_ROW = 'row';
+    const S_COL = 'col';
+    const S_BOMB = 'bomb';
+    const S_COLOR = 'color';
+    const COLOR_BOMB_TYPE = -2;
+
+    // ==================== 关卡配置 ====================
+    // 根据关卡计算目标分数和步数
+    function getLevelTarget(lv) {
+        // 第1关 1000，之后每关 +500，10关后每关 +800
+        if (lv <= 10) return 1000 + (lv - 1) * 500;
+        return 5500 + (lv - 10) * 800;
+    }
+    function getLevelMoves(lv) {
+        // 第1关 30步，每关减1步，最少20步
+        return Math.max(20, 32 - lv);
+    }
+    function getLevelName(lv) {
+        const names = ['','新手村','糖果小径','甜蜜花园','水晶洞穴','星光大道',
+                       '彩虹桥','云端城堡','熔岩峡谷','深海秘境','极光之巅'];
+        return lv <= 10 ? names[lv] : `无尽挑战 ${lv - 10}`;
+    }
+
+    // ==================== 状态 ====================
+    let board = [];
+    let special = [];
+    let score = 0;
+    let moves = 30;
+    let level = 1;
+    let targetScore = 1000;
+    let maxMoves = 30;
+    let selectedCell = null;
+    let isAnimating = false;
+    let comboCount = 0;
+    let bestLevel = parseInt(localStorage.getItem('xxl_bestLevel') || '1');
+
+    // ==================== DOM ====================
+    const boardEl = document.getElementById('board');
+    const scoreEl = document.getElementById('score');
+    const movesEl = document.getElementById('moves');
+    const targetEl = document.getElementById('target');
+    const levelEl = document.getElementById('level');
+    const overlayEl = document.getElementById('overlay');
+    const finalScoreEl = document.getElementById('finalScore');
+    const resultTitleEl = document.getElementById('resultTitle');
+    const resultMsgEl = document.getElementById('resultMsg');
+    const comboDisplayEl = document.getElementById('comboDisplay');
+    const progressBarEl = document.getElementById('progressBar');
+    const levelOverlayEl = document.getElementById('levelOverlay');
+    const btnNextEl = document.getElementById('btnNext');
+    const starsEl = document.getElementById('stars');
+
+    // ==================== 初始化 ====================
+    function init() {
+        boardEl.style.gridTemplateColumns = `repeat(${COLS}, 1fr)`;
+        createBgParticles();
+        showLevelIntro();
+    }
+
+    function createBgParticles() {
+        const container = document.getElementById('bgParticles');
+        const colors = ['#ff6b6b','#48dbfb','#feca57','#55efc4','#a29bfe','#fd79a8'];
+        for (let i = 0; i < 20; i++) {
+            const p = document.createElement('div');
+            p.className = 'particle';
+            const size = Math.random() * 8 + 4;
+            p.style.width = size + 'px';
+            p.style.height = size + 'px';
+            p.style.left = Math.random() * 100 + '%';
+            p.style.background = colors[Math.floor(Math.random() * colors.length)];
+            p.style.animationDuration = (Math.random() * 15 + 10) + 's';
+            p.style.animationDelay = (Math.random() * 15) + 's';
+            container.appendChild(p);
+        }
+    }
+
+    // ==================== 关卡流程 ====================
+    function showLevelIntro() {
+        overlayEl.classList.remove('active');
+        targetScore = getLevelTarget(level);
+        maxMoves = getLevelMoves(level);
+
+        document.getElementById('levelIntroNum').textContent = `第 ${level} 关`;
+        const nameText = getLevelName(level);
+        if (nameText) {
+            document.getElementById('levelIntroNum').textContent += `  ${nameText}`;
+        }
+        document.getElementById('levelIntroTarget').textContent = targetScore;
+        document.getElementById('levelIntroMoves').textContent = maxMoves;
+        levelOverlayEl.classList.add('active');
+    }
+
+    function startLevel() {
+        levelOverlayEl.classList.remove('active');
+        score = 0;
+        moves = maxMoves;
+        comboCount = 0;
+        selectedCell = null;
+        isAnimating = false;
+        updateUI();
+        generateBoard();
+        renderBoard();
+    }
+
+    function restartLevel() {
+        overlayEl.classList.remove('active');
+        score = 0;
+        moves = maxMoves;
+        comboCount = 0;
+        selectedCell = null;
+        isAnimating = false;
+        updateUI();
+        generateBoard();
+        renderBoard();
+    }
+
+    function nextLevel() {
+        overlayEl.classList.remove('active');
+        level++;
+        if (level > bestLevel) {
+            bestLevel = level;
+            localStorage.setItem('xxl_bestLevel', bestLevel);
+        }
+        showLevelIntro();
+    }
+
+    // ==================== 棋盘生成 ====================
+
+    function generateBoard() {
+        board = [];
+        special = [];
+        for (let r = 0; r < ROWS; r++) {
+            board[r] = [];
+            special[r] = [];
+            for (let c = 0; c < COLS; c++) {
+                let candy;
+                do { candy = randomCandy(); } while (wouldMatch(r, c, candy));
+                board[r][c] = candy;
+                special[r][c] = NONE;
+            }
+        }
+    }
+
+    function randomCandy() {
+        return Math.floor(Math.random() * CANDY_TYPES);
+    }
+
+    function wouldMatch(row, col, candy) {
+        if (col >= 2 && board[row][col-1] === candy && board[row][col-2] === candy) return true;
+        if (row >= 2 && board[row-1] && board[row-1][col] === candy &&
+            board[row-2] && board[row-2][col] === candy) return true;
+        return false;
+    }
+
+    // ==================== 渲染 ====================
+    function renderBoard() {
+        boardEl.innerHTML = '';
+        for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+                const cell = document.createElement('div');
+                setCellContent(cell, r, c);
+                cell.classList.add('appear');
+                cell.style.animationDelay = `${(r + c) * 0.03}s`;
+                cell.addEventListener('click', () => onCellClick(r, c));
+                cell.addEventListener('touchstart', (e) => { e.preventDefault(); onCellClick(r, c); });
+                boardEl.appendChild(cell);
+            }
+        }
+    }
+
+    function setCellContent(cell, row, col) {
+        const candy = board[row][col];
+        const spec = special[row][col];
+
+        if (spec === S_COLOR || candy === COLOR_BOMB_TYPE) {
+            cell.className = 'cell special-color';
+            cell.textContent = '🌈';
+            cell.style.background = '';
+        } else if (candy >= 0) {
+            cell.className = `cell candy-${candy}`;
+            cell.textContent = EMOJIS[candy];
+            cell.style.background = '';
+            if (spec !== NONE) cell.classList.add(`special-${spec}`);
+        } else {
+            cell.className = 'cell';
+            cell.textContent = '';
+            cell.style.background = 'transparent';
+        }
+    }
+
+    function updateCell(row, col, animClass) {
+        const cell = getCellEl(row, col);
+        if (!cell) return;
+        setCellContent(cell, row, col);
+        cell.style.animationDelay = '';
+        if (animClass) {
+            void cell.offsetWidth;
+            cell.classList.add(animClass);
+        }
+    }
+
+    function updateUI() {
+        scoreEl.textContent = score;
+        movesEl.textContent = moves;
+        levelEl.textContent = level;
+        targetEl.textContent = targetScore;
+        const pct = Math.min(100, Math.round((score / targetScore) * 100));
+        progressBarEl.style.width = pct + '%';
+    }
+
+    function getCellEl(row, col) {
+        if (row < 0 || row >= ROWS || col < 0 || col >= COLS) return null;
+        return boardEl.children[row * COLS + col];
+    }
+
+    // ==================== 点击交互 ====================
+    function onCellClick(row, col) {
+        if (isAnimating) return;
+        if (board[row][col] < 0 && special[row][col] === NONE) return;
+
+        if (!selectedCell) {
+            selectedCell = { row, col };
+            getCellEl(row, col)?.classList.add('selected');
+        } else if (selectedCell.row === row && selectedCell.col === col) {
+            getCellEl(row, col)?.classList.remove('selected');
+            selectedCell = null;
+        } else if (isAdjacent(selectedCell, { row, col })) {
+            getCellEl(selectedCell.row, selectedCell.col)?.classList.remove('selected');
+            trySwap(selectedCell.row, selectedCell.col, row, col);
+            selectedCell = null;
+        } else {
+            getCellEl(selectedCell.row, selectedCell.col)?.classList.remove('selected');
+            selectedCell = { row, col };
+            getCellEl(row, col)?.classList.add('selected');
+        }
+    }
+
+    function isAdjacent(a, b) {
+        return (Math.abs(a.row - b.row) + Math.abs(a.col - b.col)) === 1;
+    }
+
+    // ==================== 交换逻辑 ====================
+    function swap(r1, c1, r2, c2) {
+        [board[r1][c1], board[r2][c2]] = [board[r2][c2], board[r1][c1]];
+        [special[r1][c1], special[r2][c2]] = [special[r2][c2], special[r1][c1]];
+    }
+
+    async function trySwap(r1, c1, r2, c2) {
+        isAnimating = true;
+        const spec1 = special[r1][c1], spec2 = special[r2][c2];
+
+        // ---- 彩虹炸弹交换 ----
+        if (spec1 === S_COLOR || spec2 === S_COLOR) {
+            await handleColorBombSwap(r1, c1, r2, c2);
+            isAnimating = false;
+            return;
+        }
+
+        // ---- 两个特殊方块交换（非彩虹） → 强力组合，始终生效 ----
+        if (spec1 !== NONE && spec2 !== NONE) {
+            moves--;
+            comboCount = 0;
+            updateUI();
+            await handleSpecialCombo(r1, c1, r2, c2);
+            checkGameEnd();
+            isAnimating = false;
+            return;
+        }
+
+        // ---- 普通交换 ----
+        swap(r1, c1, r2, c2);
+        updateCell(r1, c1);
+        updateCell(r2, c2);
+        await sleep(200);
+
+        const matches = findAllMatches();
+        if (matches.length > 0) {
+            moves--;
+            comboCount = 0;
+            updateUI();
+            await processMatches({ r1, c1, r2, c2 });
+            checkGameEnd();
+        } else {
+            swap(r1, c1, r2, c2);
+            updateCell(r1, c1);
+            updateCell(r2, c2);
+        }
+        isAnimating = false;
+    }
+
+    // ==================== 彩虹炸弹交换 ====================
+    async function handleColorBombSwap(r1, c1, r2, c2) {
+        moves--;
+        comboCount = 1;
+        updateUI();
+
+        let cbR, cbC, otherR, otherC;
+        if (special[r1][c1] === S_COLOR) { cbR=r1; cbC=c1; otherR=r2; otherC=c2; }
+        else { cbR=r2; cbC=c2; otherR=r1; otherC=c1; }
+
+        const otherSpec = special[otherR][otherC];
+        const targetColor = board[otherR][otherC];
+
+        const toClear = new Set();
+        toClear.add(`${cbR},${cbC}`);
+        toClear.add(`${otherR},${otherC}`);
+
+        if (otherSpec === S_COLOR) {
+            // 双彩虹：全屏清除
+            for (let r = 0; r < ROWS; r++)
+                for (let c = 0; c < COLS; c++)
+                    toClear.add(`${r},${c}`);
+        } else if (targetColor >= 0) {
+            // 找到所有同色糖果
+            for (let r = 0; r < ROWS; r++)
+                for (let c = 0; c < COLS; c++)
+                    if (board[r][c] === targetColor)
+                        toClear.add(`${r},${c}`);
+
+            // 如果另一个是特殊方块，把所有同色糖果升级为该特殊类型
+            if (otherSpec === S_ROW || otherSpec === S_COL || otherSpec === S_BOMB) {
+                for (let r = 0; r < ROWS; r++)
+                    for (let c = 0; c < COLS; c++)
+                        if (board[r][c] === targetColor && special[r][c] === NONE)
+                            special[r][c] = otherSpec;
+            }
+        }
+
+        // 触发连锁
+        expandSpecials(toClear);
+
+        // 动画 & 清除
+        await animateAndClear(toClear, cbR, cbC);
+
+        // 下落填充 + 连锁
+        await dropAndFill();
+        await cascadeMatches();
+        checkGameEnd();
+    }
+
+    // ==================== 两个特殊方块组合 ====================
+    async function handleSpecialCombo(r1, c1, r2, c2) {
+        const spec1 = special[r1][c1], spec2 = special[r2][c2];
+        const toClear = new Set();
+        toClear.add(`${r1},${c1}`);
+        toClear.add(`${r2},${c2}`);
+
+        const midR = r1, midC = c1; // 以第一个格子为中心
+
+        const isLine = s => s === S_ROW || s === S_COL;
+
+        if (isLine(spec1) && isLine(spec2)) {
+            // 行/列 + 行/列 → 十字清除（一行一列）
+            for (let i = 0; i < COLS; i++) toClear.add(`${midR},${i}`);
+            for (let i = 0; i < ROWS; i++) toClear.add(`${i},${midC}`);
+        } else if (spec1 === S_BOMB && spec2 === S_BOMB) {
+            // 炸弹 + 炸弹 → 5x5 范围
+            for (let dr = -2; dr <= 2; dr++)
+                for (let dc = -2; dc <= 2; dc++)
+                    if (midR+dr >= 0 && midR+dr < ROWS && midC+dc >= 0 && midC+dc < COLS)
+                        toClear.add(`${midR+dr},${midC+dc}`);
+        } else if ((isLine(spec1) && spec2 === S_BOMB) || (spec1 === S_BOMB && isLine(spec2))) {
+            // 行/列 + 炸弹 → 3行+3列 大十字
+            for (let dr = -1; dr <= 1; dr++)
+                for (let i = 0; i < COLS; i++)
+                    if (midR+dr >= 0 && midR+dr < ROWS)
+                        toClear.add(`${midR+dr},${i}`);
+            for (let dc = -1; dc <= 1; dc++)
+                for (let i = 0; i < ROWS; i++)
+                    if (midC+dc >= 0 && midC+dc < COLS)
+                        toClear.add(`${i},${midC+dc}`);
+        }
+
+        expandSpecials(toClear);
+        await animateAndClear(toClear, midR, midC);
+        await dropAndFill();
+        await cascadeMatches();
+    }
+
+    // ==================== 查找匹配线段 ====================
+    function findRuns() {
+        const hRuns = [];
+        const vRuns = [];
+
+        // 水平线段
+        for (let r = 0; r < ROWS; r++) {
+            let c = 0;
+            while (c < COLS) {
+                const type = board[r][c];
+                if (type < 0) { c++; continue; }
+                let end = c;
+                while (end + 1 < COLS && board[r][end + 1] === type) end++;
+                if (end - c >= 2) {
+                    hRuns.push({ row: r, colStart: c, colEnd: end, type, len: end - c + 1 });
+                }
+                c = end + 1;
+            }
+        }
+
+        // 垂直线段
+        for (let c = 0; c < COLS; c++) {
+            let r = 0;
+            while (r < ROWS) {
+                const type = board[r][c];
+                if (type < 0) { r++; continue; }
+                let end = r;
+                while (end + 1 < ROWS && board[end + 1][c] === type) end++;
+                if (end - r >= 2) {
+                    vRuns.push({ col: c, rowStart: r, rowEnd: end, type, len: end - r + 1 });
+                }
+                r = end + 1;
+            }
+        }
+
+        return { hRuns, vRuns };
+    }
+
+    function findAllMatches() {
+        const { hRuns, vRuns } = findRuns();
+        const matched = new Set();
+        for (const run of hRuns)
+            for (let c = run.colStart; c <= run.colEnd; c++)
+                matched.add(`${run.row},${c}`);
+        for (const run of vRuns)
+            for (let r = run.rowStart; r <= run.rowEnd; r++)
+                matched.add(`${r},${run.col}`);
+        return Array.from(matched).map(s => {
+            const [r, c] = s.split(',').map(Number);
+            return { row: r, col: c };
+        });
+    }
+
+    // ==================== 分析匹配图案 → 决定生成什么特殊方块 ====================
+    function analyzePatterns(swapInfo) {
+        const { hRuns, vRuns } = findRuns();
+        const specials = [];
+        const usedCells = new Set(); // 已分配特殊方块的位置
+
+        // 辅助：检查一个格子是否在某个 run 里
+        function cellInHRun(r, c, run) {
+            return r === run.row && c >= run.colStart && c <= run.colEnd;
+        }
+        function cellInVRun(r, c, run) {
+            return c === run.col && r >= run.rowStart && r <= run.rowEnd;
+        }
+
+        // 辅助：从 run 中选最佳位置（优先 swap 位置，否则中间）
+        function pickPosH(run) {
+            if (swapInfo) {
+                if (cellInHRun(swapInfo.r1, swapInfo.c1, run)) return { row: swapInfo.r1, col: swapInfo.c1 };
+                if (cellInHRun(swapInfo.r2, swapInfo.c2, run)) return { row: swapInfo.r2, col: swapInfo.c2 };
+            }
+            return { row: run.row, col: Math.floor((run.colStart + run.colEnd) / 2) };
+        }
+        function pickPosV(run) {
+            if (swapInfo) {
+                if (cellInVRun(swapInfo.r1, swapInfo.c1, run)) return { row: swapInfo.r1, col: swapInfo.c1 };
+                if (cellInVRun(swapInfo.r2, swapInfo.c2, run)) return { row: swapInfo.r2, col: swapInfo.c2 };
+            }
+            return { row: Math.floor((run.rowStart + run.rowEnd) / 2), col: run.col };
+        }
+
+        // 检查 run 是否已被占用
+        function isHRunUsed(run) {
+            for (let c = run.colStart; c <= run.colEnd; c++)
+                if (usedCells.has(`${run.row},${c}`)) return true;
+            return false;
+        }
+        function isVRunUsed(run) {
+            for (let r = run.rowStart; r <= run.rowEnd; r++)
+                if (usedCells.has(`${r},${run.col}`)) return true;
+            return false;
+        }
+
+        // ---- 优先级 1：5+ 连消 → 彩虹炸弹 ----
+        for (const run of hRuns) {
+            if (run.len >= 5 && !isHRunUsed(run)) {
+                const pos = pickPosH(run);
+                specials.push({ ...pos, specialType: S_COLOR, candyType: COLOR_BOMB_TYPE });
+                usedCells.add(`${pos.row},${pos.col}`);
+            }
+        }
+        for (const run of vRuns) {
+            if (run.len >= 5 && !isVRunUsed(run)) {
+                const pos = pickPosV(run);
+                specials.push({ ...pos, specialType: S_COLOR, candyType: COLOR_BOMB_TYPE });
+                usedCells.add(`${pos.row},${pos.col}`);
+            }
+        }
+
+        // ---- 优先级 2：L/T 形交叉 → 九宫格炸弹 ----
+        for (const hRun of hRuns) {
+            for (const vRun of vRuns) {
+                if (hRun.type !== vRun.type) continue;
+                // 检查是否有交叉点
+                if (vRun.col >= hRun.colStart && vRun.col <= hRun.colEnd &&
+                    hRun.row >= vRun.rowStart && hRun.row <= vRun.rowEnd) {
+                    const ir = hRun.row, ic = vRun.col;
+                    const key = `${ir},${ic}`;
+                    if (!usedCells.has(key)) {
+                        specials.push({ row: ir, col: ic, specialType: S_BOMB, candyType: board[ir][ic] });
+                        usedCells.add(key);
+                    }
+                }
+            }
+        }
+
+        // ---- 优先级 3：4 连消 → 行/列炸弹 ----
+        for (const run of hRuns) {
+            if (run.len === 4 && !isHRunUsed(run)) {
+                const pos = pickPosH(run);
+                const key = `${pos.row},${pos.col}`;
+                if (!usedCells.has(key)) {
+                    specials.push({ ...pos, specialType: S_ROW, candyType: board[pos.row][pos.col] });
+                    usedCells.add(key);
+                }
+            }
+        }
+        for (const run of vRuns) {
+            if (run.len === 4 && !isVRunUsed(run)) {
+                const pos = pickPosV(run);
+                const key = `${pos.row},${pos.col}`;
+                if (!usedCells.has(key)) {
+                    specials.push({ ...pos, specialType: S_COL, candyType: board[pos.row][pos.col] });
+                    usedCells.add(key);
+                }
+            }
+        }
+
+        return specials;
+    }
+
+    // ==================== 特殊方块效果展开 ====================
+    function getSpecialEffect(r, c) {
+        const cells = [];
+        switch (special[r][c]) {
+            case S_ROW:
+                for (let i = 0; i < COLS; i++) cells.push({ row: r, col: i });
+                break;
+            case S_COL:
+                for (let i = 0; i < ROWS; i++) cells.push({ row: i, col: c });
+                break;
+            case S_BOMB:
+                for (let dr = -1; dr <= 1; dr++)
+                    for (let dc = -1; dc <= 1; dc++)
+                        if (r+dr >= 0 && r+dr < ROWS && c+dc >= 0 && c+dc < COLS)
+                            cells.push({ row: r+dr, col: c+dc });
+                break;
+            case S_COLOR: {
+                // 被连锁触发时，随机选一种颜色清除
+                const available = [];
+                for (let t = 0; t < CANDY_TYPES; t++) {
+                    for (let rr = 0; rr < ROWS; rr++)
+                        for (let cc = 0; cc < COLS; cc++)
+                            if (board[rr][cc] === t) { available.push(t); break; }
+                }
+                if (available.length > 0) {
+                    const pick = available[Math.floor(Math.random() * available.length)];
+                    for (let rr = 0; rr < ROWS; rr++)
+                        for (let cc = 0; cc < COLS; cc++)
+                            if (board[rr][cc] === pick) cells.push({ row: rr, col: cc });
+                }
+                break;
+            }
+        }
+        return cells;
+    }
+
+    // 从 toClear 集合中展开所有特殊方块的连锁效应
+    function expandSpecials(toClear) {
+        const triggered = new Set();
+        let changed = true;
+        while (changed) {
+            changed = false;
+            for (const key of [...toClear]) {
+                if (triggered.has(key)) continue;
+                const [r, c] = key.split(',').map(Number);
+                if (special[r][c] === NONE) continue;
+                triggered.add(key);
+                const fx = getSpecialEffect(r, c);
+                for (const p of fx) {
+                    const nk = `${p.row},${p.col}`;
+                    if (!toClear.has(nk)) {
+                        toClear.add(nk);
+                        changed = true;
+                    }
+                }
+            }
+        }
+    }
+
+    // ==================== 主消除流程 ====================
+    async function processMatches(swapInfo) {
+        let matches = findAllMatches();
+
+        while (matches.length > 0) {
+            comboCount++;
+            if (comboCount > 1) showCombo(comboCount);
+
+            // 1. 分析图案，决定生成什么特殊方块
+            const newSpecials = analyzePatterns(swapInfo);
+            swapInfo = null; // 后续连锁没有 swap 位置
+
+            // 2. 收集所有要清除的格子
+            const toClear = new Set(matches.map(m => `${m.row},${m.col}`));
+
+            // 3. 展开特殊方块连锁
+            expandSpecials(toClear);
+
+            // 4. 从 toClear 中移除将要放置新特殊方块的位置
+            for (const ns of newSpecials) {
+                toClear.delete(`${ns.row},${ns.col}`);
+            }
+
+            // 5. 计分
+            const totalScore = toClear.size * 10 + (comboCount > 1 ? comboCount * 5 : 0);
+            score += totalScore;
+            updateUI();
+
+            // 6. 播放消除动画
+            const allCells = [...toClear];
+            const centerR = allCells.reduce((s, k) => s + Number(k.split(',')[0]), 0) / allCells.length;
+            const centerC = allCells.reduce((s, k) => s + Number(k.split(',')[1]), 0) / allCells.length;
+            showScorePopup(Math.round(centerR), Math.round(centerC), `+${totalScore}`);
+
+            for (const key of toClear) {
+                const [r, c] = key.split(',').map(Number);
+                const cell = getCellEl(r, c);
+                if (cell) cell.classList.add('matched');
+            }
+            await sleep(400);
+
+            // 7. 清除格子
+            for (const key of toClear) {
+                const [r, c] = key.split(',').map(Number);
+                board[r][c] = -1;
+                special[r][c] = NONE;
+                updateCell(r, c);
+            }
+
+            // 8. 放置新特殊方块
+            for (const ns of newSpecials) {
+                board[ns.row][ns.col] = ns.candyType;
+                special[ns.row][ns.col] = ns.specialType;
+                updateCell(ns.row, ns.col, 'special-born');
+            }
+            if (newSpecials.length > 0) await sleep(300);
+
+            // 9. 下落 + 填充
+            await dropAndFill();
+
+            // 10. 继续检查
+            matches = findAllMatches();
+        }
+    }
+
+    // ==================== 动画清除 (用于特殊交换) ====================
+    async function animateAndClear(toClear, popupR, popupC) {
+        const totalScore = toClear.size * 15 + (comboCount > 1 ? comboCount * 5 : 0);
+        score += totalScore;
+        updateUI();
+
+        showScorePopup(popupR, popupC, `+${totalScore}`);
+
+        for (const key of toClear) {
+            const [r, c] = key.split(',').map(Number);
+            const cell = getCellEl(r, c);
+            if (cell) cell.classList.add('matched');
+        }
+        await sleep(400);
+
+        for (const key of toClear) {
+            const [r, c] = key.split(',').map(Number);
+            board[r][c] = -1;
+            special[r][c] = NONE;
+            updateCell(r, c);
+        }
+    }
+
+    // ==================== 下落 & 填充 ====================
+    async function dropCandies() {
+        const changed = [];
+        for (let c = 0; c < COLS; c++) {
+            let emptyRow = ROWS - 1;
+            for (let r = ROWS - 1; r >= 0; r--) {
+                if (board[r][c] >= 0 || special[r][c] === S_COLOR) {
+                    if (r !== emptyRow) {
+                        board[emptyRow][c] = board[r][c];
+                        special[emptyRow][c] = special[r][c];
+                        board[r][c] = -1;
+                        special[r][c] = NONE;
+                        changed.push({ row: emptyRow, col: c });
+                    }
+                    emptyRow--;
+                }
+            }
+            for (let r = emptyRow; r >= 0; r--) {
+                if (board[r][c] !== -1 || special[r][c] !== NONE) {
+                    board[r][c] = -1;
+                    special[r][c] = NONE;
+                    changed.push({ row: r, col: c });
+                }
+            }
+        }
+        if (changed.length > 0) {
+            for (const p of changed) updateCell(p.row, p.col);
+            await sleep(250);
+        }
+    }
+
+    async function fillBoard() {
+        const filled = [];
+        for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+                if (board[r][c] < 0 && special[r][c] === NONE) {
+                    board[r][c] = randomCandy();
+                    special[r][c] = NONE;
+                    filled.push({ row: r, col: c });
+                }
+            }
+        }
+        if (filled.length > 0) {
+            for (const p of filled) updateCell(p.row, p.col, 'drop-in');
+            await sleep(250);
+        }
+    }
+
+    async function dropAndFill() {
+        await dropCandies();
+        await fillBoard();
+    }
+
+    async function cascadeMatches() {
+        const matches = findAllMatches();
+        if (matches.length > 0) {
+            await processMatches(null);
+        }
+    }
+
+    // ==================== 提示系统 ====================
+    function showHint() {
+        if (isAnimating) return;
+        document.querySelectorAll('.cell.hint').forEach(el => el.classList.remove('hint'));
+        const hint = findHint();
+        if (hint) {
+            getCellEl(hint.r1, hint.c1)?.classList.add('hint');
+            getCellEl(hint.r2, hint.c2)?.classList.add('hint');
+            setTimeout(() => {
+                document.querySelectorAll('.cell.hint').forEach(el => el.classList.remove('hint'));
+            }, 2000);
+        }
+    }
+
+    function findHint() {
+        for (let r = 0; r < ROWS; r++) {
+            for (let c = 0; c < COLS; c++) {
+                // 彩虹炸弹可以和任意相邻格交换
+                if (special[r][c] === S_COLOR) {
+                    if (c + 1 < COLS && board[r][c+1] >= 0) return { r1:r, c1:c, r2:r, c2:c+1 };
+                    if (r + 1 < ROWS && board[r+1][c] >= 0) return { r1:r, c1:c, r2:r+1, c2:c };
+                    if (c - 1 >= 0 && board[r][c-1] >= 0) return { r1:r, c1:c, r2:r, c2:c-1 };
+                    if (r - 1 >= 0 && board[r-1][c] >= 0) return { r1:r, c1:c, r2:r-1, c2:c };
+                }
+                // 向右交换
+                if (c + 1 < COLS) {
+                    // 两个特殊方块相邻也算有效提示
+                    if (special[r][c] !== NONE && special[r][c+1] !== NONE)
+                        return { r1:r, c1:c, r2:r, c2:c+1 };
+                    swap(r, c, r, c + 1);
+                    if (findAllMatches().length > 0) { swap(r, c, r, c + 1); return { r1:r, c1:c, r2:r, c2:c+1 }; }
+                    swap(r, c, r, c + 1);
+                }
+                // 向下交换
+                if (r + 1 < ROWS) {
+                    if (special[r][c] !== NONE && special[r+1][c] !== NONE)
+                        return { r1:r, c1:c, r2:r+1, c2:c };
+                    swap(r, c, r + 1, c);
+                    if (findAllMatches().length > 0) { swap(r, c, r + 1, c); return { r1:r, c1:c, r2:r+1, c2:c }; }
+                    swap(r, c, r + 1, c);
+                }
+            }
+        }
+        generateBoard();
+        renderBoard();
+        return null;
+    }
+
+    // ==================== 特效 ====================
+    function showScorePopup(row, col, text) {
+        const cell = getCellEl(row, col);
+        if (!cell) return;
+        const popup = document.createElement('div');
+        popup.className = 'score-popup';
+        popup.textContent = text;
+        const rect = cell.getBoundingClientRect();
+        const boardRect = boardEl.getBoundingClientRect();
+        popup.style.left = (rect.left - boardRect.left + rect.width / 2) + 'px';
+        popup.style.top = (rect.top - boardRect.top) + 'px';
+        boardEl.appendChild(popup);
+        setTimeout(() => popup.remove(), 1000);
+    }
+
+    function showCombo(count) {
+        const texts = ['','','Good!','Great!','Amazing!','Incredible!','GODLIKE!'];
+        const t = count >= texts.length ? texts[texts.length-1] : texts[count];
+        comboDisplayEl.textContent = `${count} 连击! ${t}`;
+        comboDisplayEl.classList.remove('active');
+        void comboDisplayEl.offsetWidth;
+        comboDisplayEl.classList.add('active');
+        setTimeout(() => comboDisplayEl.classList.remove('active'), 1500);
+    }
+
+    // ==================== 游戏结束 ====================
+    function checkGameEnd() {
+        if (score >= targetScore) {
+            setTimeout(() => showResult(true), 500);
+        } else if (moves <= 0) {
+            setTimeout(() => showResult(false), 500);
+        }
+    }
+
+    function getStars() {
+        // 1星：达标，2星：达标150%，3星：达标200% 或剩余步数过半
+        if (score >= targetScore * 2 || moves >= maxMoves * 0.5) return 3;
+        if (score >= targetScore * 1.5) return 2;
+        return 1;
+    }
+
+    function showResult(isWin) {
+        finalScoreEl.textContent = score;
+
+        if (isWin) {
+            const stars = getStars();
+            resultTitleEl.textContent = `第 ${level} 关 通关!`;
+            resultMsgEl.textContent = `用了 ${maxMoves - moves} 步达成目标`;
+
+            // 渲染星星
+            let starsHtml = '';
+            for (let i = 1; i <= 3; i++) {
+                const cls = i <= stars ? 'star earned' : 'star empty';
+                const delay = i <= stars ? `style="animation-delay:${i * 0.2}s"` : '';
+                starsHtml += `<span class="${cls}" ${delay}>⭐</span>`;
+            }
+            starsEl.innerHTML = starsHtml;
+            starsEl.style.display = '';
+            btnNextEl.style.display = '';
+        } else {
+            resultTitleEl.textContent = '😢 未能过关';
+            resultMsgEl.textContent = `距离目标还差 ${targetScore - score} 分，再试试吧！`;
+            starsEl.style.display = 'none';
+            btnNextEl.style.display = 'none';
+        }
+        overlayEl.classList.add('active');
+    }
+
+    // ==================== 工具 ====================
+    function sleep(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+
+    // ==================== 启动 ====================
+    init();
+    </script>
+</body>
+</html>
